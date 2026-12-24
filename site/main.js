@@ -1,0 +1,18 @@
+import { mkdirSync } from 'node:fs';
+import { database, registry } from './registry.js';
+import { inbox, mailing } from './requests.js';
+import { website, studioService } from './server.js';
+const env=process.env;
+const prod=env.NODE_ENV==='production';
+const port=Number(env.PORT || 3291);
+const origin=prod?'https://www.vparegistry.com':'http://127.0.0.1:'+port;
+const address=prod?'0.0.0.0':'127.0.0.1';
+const directory=env.VPA_DATA || './data';
+process.umask(0o077);
+mkdirSync(directory,{recursive:true});
+const db=database(directory+'/registry.db');
+const records=registry(db);
+const requests=inbox(db,prod?mailing(env):null);
+website({registry:records, inbox:requests, db, origin, proxy:prod}).listen(port,address);
+studioService(records).listen(Number(env.STUDIO_PORT||3292),address);
+if (prod) setInterval(()=>requests.drain().catch(()=>console.error('Outbox unavailable')),5000).unref();

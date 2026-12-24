@@ -3,6 +3,9 @@
 .gitignore
 node_modules
 .next
-.env
+.env*
+site/node_modules
+site/data
+data
 README.md
 .dockerignore

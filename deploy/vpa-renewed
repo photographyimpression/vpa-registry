@@ -1,0 +1,9 @@
+#!/bin/sh
+set -eu
+# Webroot renewals do not install the new certificate into a running nginx.
+case "${RENEWED_LINEAGE:-}" in
+  /etc/letsencrypt/live/www.vparegistry.com)
+    nginx -t -q
+    systemctl reload nginx
+    ;;
+esac

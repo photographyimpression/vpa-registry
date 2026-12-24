@@ -1,0 +1,10 @@
+**
+!Dockerfile
+!site/
+!site/*.js
+!site/package*.json
+!site/public/
+!site/public/*
+site/node_modules
+site/data
+site/test

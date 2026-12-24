@@ -1,0 +1,30 @@
+services:
+  registry:
+    build: .
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:3291:3291"
+    networks:
+      studio:
+        aliases: [vpa-registry]
+    environment:
+      NODE_ENV: production
+      VPA_DATA: /data
+      SMTP_HOST: 172.17.0.1
+      MAIL_FROM: "VPA Registry <board@zrizes.impressionphotography.ca>"
+      MAIL_TO: ${VPA_OWNER_EMAIL:?Set the registry contact address}
+    volumes:
+      - ./data:/data
+    mem_limit: 192m
+    cpus: 0.6
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    logging:
+      options:
+        max-size: 5m
+        max-file: "3"
+networks:
+  studio:
+    external: true
+    name: sivuv_default

@@ -1,0 +1,12 @@
+{
+  "name": "vpa-photo-registry",
+  "private": true,
+  "type": "module",
+  "engines": { "node": ">=24" },
+  "scripts": {
+    "test": "node --test test/*.test.js",
+    "start": "node main.js",
+    "check": "node --check main.js && node --check pages.js && node --check registry.js && node --check server.js && node --check requests.js && node --check admin.js"
+  },
+  "dependencies": { "nodemailer": "11.1.0" }
+}

@@ -1,61 +1,17 @@
 # VPA Registry
 
-Cryptographic product authentication platform. Issues tamper-proof digital certificates verified via QR code scan.
+[Check a photography record](https://www.vparegistry.com/verification) or [request a manual review](https://www.vparegistry.com/register).
 
-- **Production:** [vparegistry.com](https://vparegistry.com)
-- **Stack:** Next.js 16 (App Router) · TypeScript · NextAuth · Stripe · Sharp · Upstash Redis · n8n
+The active service lives in `site/`. It serves the website, accepts product requests and checks public Sivuv photography declarations. No user accounts, file uploads, paid plans, automatic AI detection or self-service certificates are active.
 
-## Quick start (local dev)
+## Development
 
-```bash
-cp env.example .env.local      # then fill in the values
-npm install
-npm run dev                    # http://localhost:3000
-```
+Use Node.js 24 or later. From the root, run `npm ci`, `npm test`, `npm run build` and `npm start`. The local website listens at `http://127.0.0.1:3291`. Local requests persist under `site/data/` and stay offline. Production uses the same `site/package-lock.json`. See [deployment and recovery](GO-LIVE.md) and the [review findings](docs/photography-review.md).
 
-For local-only work most env vars can be left blank — env validation only fails the boot in `NODE_ENV=production`.
+## What a match covers
 
-## Going live
+VPA rechecks the publication version, declared details and a SHA-256 digest of the published poster. Each original approval has a separate record. A change or withdrawal prevents a current match. If the source fails to respond, the public page says a check is unavailable. VPA and the studio have common ownership. Details about the shoot come from the studio. No claim is made about individual frames, brand authenticity, ownership or value.
 
-There's a single click-by-click checklist in [GO-LIVE.md](./GO-LIVE.md). Start there.
+## Previous project
 
-The short version:
-
-1. Set 18 env vars on your host (`AUTH_SECRET`, Google OAuth, Google Sheets CSV, n8n URL, Upstash Redis, Stripe keys, Stripe price IDs, watermark secret, `NEXT_PUBLIC_APP_URL`).
-2. `npm run setup:stripe` — creates products, prices, and the `MONTREAL90` coupon.
-3. Activate the n8n workflow at [`n8n-workflow/vpa-certification-workflow.json`](./n8n-workflow/vpa-certification-workflow.json) and copy its webhook URL into env.
-4. Publish the registry Google Sheet as CSV and copy that URL into env.
-5. Smoke-test: sign up → buy → upload → issue certificate → scan QR.
-
-If any required env var is missing or still set to a placeholder, the app will refuse to start in production — you'll see a list of what's missing in the boot logs.
-
-## Architecture
-
-| Concern              | Where                                                    |
-| -------------------- | -------------------------------------------------------- |
-| Auth                 | NextAuth + Google OAuth ([`src/auth.ts`](./src/auth.ts)) |
-| Billing              | Stripe Checkout + webhooks ([`src/app/api/stripe/`](./src/app/api/stripe/)) |
-| Cert issuance        | [`src/app/api/certify/route.ts`](./src/app/api/certify/route.ts) (validates → calls n8n for AI check → watermarks locally) |
-| Watermarking         | [`src/app/api/watermark/route.ts`](./src/app/api/watermark/route.ts) (Sharp + QR + banner template) |
-| Registry lookup      | [`src/lib/data.ts`](./src/lib/data.ts) (Google Sheets CSV, cached in Upstash) |
-| Rate limiting        | Upstash sliding window, 60 req/min per user             |
-| Boot-time env check  | [`src/lib/env-check.ts`](./src/lib/env-check.ts) (called from [`instrumentation.ts`](./instrumentation.ts)) |
-
-## Deployment
-
-The `Dockerfile` produces a standalone Next.js container suitable for Cloud Run, Fly.io, Railway, etc.
-
-Recommended Cloud Run flags:
-
-```bash
---memory=2Gi           # Sharp image processing needs headroom
---min-instances=1      # avoid cold starts on user uploads
---max-instances=10
---concurrency=80
-```
-
-## Operations
-
-- **Pipeline test suite:** `npx tsx scripts/test-pipeline.ts` — exercises upload, AI detection, rate limiting, watermarking.
-- **Stripe setup (idempotent):** `npm run setup:stripe` — re-run any time; it won't duplicate.
-- **Email warmup SOP:** [`docs/EMAIL-WARMING-SOP.md`](./docs/EMAIL-WARMING-SOP.md).
+The earlier Next.js source, integration scripts and plans are retained for historical reference. They are outside the build and Docker image. Its dependency manifest is in the Git history at `33ba0dc5`. Do not deploy the retired certificate or billing routes. The same applies to historical setup notes in older project documents.

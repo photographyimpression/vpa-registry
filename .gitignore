@@ -51,3 +51,6 @@ scripts/email-setup/mail-state/
 scripts/email-setup/mail-logs/
 scripts/email-setup/config/
 .scratch/
+
+# Production registry database
+/data/
