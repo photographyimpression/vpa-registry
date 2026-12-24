@@ -34,13 +34,13 @@ export function mailing(env) {
     const p = JSON.parse(row.payload);
     const result = await relay.sendMail({
       from:env.MAIL_FROM, to:env.MAIL_TO, replyTo:p.email,
-      subject:'VPA Registry • Registration request '+row.ref,
+      subject:'VPA Registry • Product review '+row.ref,
       messageId:'<'+row.ref+'@www.vparegistry.com>',
       text:['A visitor requested a product review.', 'Reference  '+row.ref, '',
         'Contact  '+p.name, 'Email  '+p.email, 'Business  '+(p.company || 'Unspecified'),
         'Product  '+p.product, 'Product link  '+(p.url || 'None'), '',
         'Visitor notes', p.notes || 'None', '',
-        'This submission is awaiting your review. No registration has been issued.'].join('\n')
+        'Follow up to arrange a video review if applicable. A request alone does not issue a certificate.'].join('\n')
     });
     if (!result.accepted?.length || result.rejected?.length) throw new Error('Relay did not accept the message');
   };

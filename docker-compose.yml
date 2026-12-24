@@ -15,8 +15,8 @@ services:
       MAIL_TO: ${VPA_OWNER_EMAIL:?Set the registry contact address}
     volumes:
       - ./data:/data
-    mem_limit: 192m
-    cpus: 0.6
+    mem_limit: 384m
+    cpus: 1.0
     read_only: true
     cap_drop: [ALL]
     security_opt: [no-new-privileges:true]

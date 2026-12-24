@@ -12,7 +12,7 @@ export const targetOK = t => t && typeof t.id === 'string' && /^[A-Za-z0-9]{6,32
 
 export function database(path) {
   const db = new DatabaseSync(path);
-  db.exec(`PRAGMA busy_timeout=3000; PRAGMA journal_mode=WAL; PRAGMA synchronous=FULL;
+  db.exec(`PRAGMA foreign_keys=ON; PRAGMA busy_timeout=3000; PRAGMA journal_mode=WAL; PRAGMA synchronous=FULL;
     CREATE TABLE IF NOT EXISTS records (
       code TEXT PRIMARY KEY, spin TEXT NOT NULL, version INTEGER NOT NULL, declaration TEXT NOT NULL,
       facts TEXT NOT NULL, preview_sha256 TEXT NOT NULL, created TEXT NOT NULL, revoked TEXT,
@@ -21,6 +21,13 @@ export function database(path) {
     CREATE TABLE IF NOT EXISTS requests (
       ref TEXT PRIMARY KEY, submitted INTEGER NOT NULL, payload TEXT NOT NULL, fingerprint TEXT NOT NULL,
       attempts INTEGER NOT NULL DEFAULT 0, due INTEGER NOT NULL, sent INTEGER
+    );
+    CREATE TABLE IF NOT EXISTS reviews (
+      code TEXT PRIMARY KEY, request_ref TEXT UNIQUE REFERENCES requests(ref),
+      reviewed TEXT NOT NULL, issued TEXT NOT NULL, reviewer TEXT NOT NULL, evidence TEXT NOT NULL,
+      details TEXT, preview BLOB, preview_sha256 TEXT, revoked TEXT,
+      CHECK ((request_ref IS NULL AND details IS NULL AND preview IS NULL AND preview_sha256 IS NULL)
+        OR (request_ref IS NOT NULL AND details IS NOT NULL AND preview IS NOT NULL AND preview_sha256 IS NOT NULL))
     );
     CREATE INDEX IF NOT EXISTS retry ON requests(sent,due);
     CREATE INDEX IF NOT EXISTS duplicates ON requests(fingerprint,submitted);`);
@@ -77,11 +84,12 @@ export async function observe(t, read = get) {
     disclosure:a.disclosure, reconstruction:a.reconstruction, noRetouch:a.noProductRetouching === true,
     poster:STUDIO + poster
   };
-  return { facts: JSON.stringify(facts), preview:sha(image) };
+  return { facts: JSON.stringify(facts), preview:sha(image), image };
 }
 
 export function registry(db, inspect = observe) {
   const byCode = db.prepare('SELECT * FROM records WHERE code=?');
+  const reviewFor = db.prepare('SELECT reviewed, issued, revoked, request_ref IS NOT NULL AS standalone FROM reviews WHERE code=?');
   const bySource = db.prepare('SELECT * FROM records WHERE spin=? AND version=? AND declaration=?');
   const save = db.prepare('INSERT OR IGNORE INTO records (code,spin,version,declaration,facts,preview_sha256,created) VALUES (?,?,?,?,?,?,?)');
   const matches = (row, o) => o && row && !row.revoked && o.facts === row.facts && o.preview === row.preview_sha256;
@@ -96,22 +104,35 @@ export function registry(db, inspect = observe) {
     async sync(t) {
       if (!targetOK(t)) return null;
       const key = [t.id,t.version,t.declaration];
-      if (bySource.get(...key)?.revoked) return null;
+      const stored = bySource.get(...key);
+      if (stored?.revoked || (stored && reviewFor.get(stored.code)?.revoked)) return null;
       const o = await check(t);
       if (!o) return null;
       const code = 'VPA-' + randomBytes(8).toString('hex').toUpperCase();
+      if (reviewFor.get(code)) return null;
       save.run(code,...key,o.facts,o.preview,new Date().toISOString());
       const row = bySource.get(...key);
-      if (!matches(row,o)) return null;
+      if (!matches(row,o) || reviewFor.get(row.code)?.revoked) return null;
       return { code:row.code, id:t.id, version:t.version, declaration:t.declaration };
     },
-    async lookup(code) {
+    async lookup(code, withImage=false) {
+      if (!CODE.test(code)) return {status:404};
+      const review = reviewFor.get(code);
+      if (review?.revoked) return {status:410};
+      if (review?.standalone) {
+        const saved = db.prepare('SELECT details,preview,preview_sha256 FROM reviews WHERE code=? AND revoked IS NULL').get(code);
+        if (!saved || sha(saved.preview)!==saved.preview_sha256) return {status:410};
+        return {status:200, code, created:review.issued, reviewed:review.reviewed, issued:review.issued,
+          ...JSON.parse(saved.details), ...(withImage ? {image:Buffer.from(saved.preview)} : {})};
+      }
       const row = byCode.get(code);
       if (!row) return {status:404};
       if (row.revoked) return {status:410};
       const o = await check({ id:row.spin, version:row.version, declaration:row.declaration });
-      if (!matches(byCode.get(code),o)) return {status:410};
-      return {status:200, code, version:row.version, created:row.created, ...JSON.parse(row.facts)};
+      const live = reviewFor.get(code);
+      if (!matches(byCode.get(code),o) || live?.revoked) return {status:410};
+      return {status:200, code, version:row.version, created:row.created, ...JSON.parse(row.facts),
+        ...(live ? {reviewed:live.reviewed,issued:live.issued} : {}), ...(withImage ? {image:o.image} : {})};
     }
   };
 }

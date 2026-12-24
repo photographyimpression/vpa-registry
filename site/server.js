@@ -1,9 +1,9 @@
 import { createServer } from 'node:http';
-import { readFileSync } from 'node:fs';
+import { artwork, assets, qr } from './artwork.js';
 import * as pages from './pages.js';
 import { CODE, targetOK } from './registry.js';
 
-const assets = new Map(['/style.css','/mark.svg'].map(path=>[path,readFileSync(new URL('./public'+path,import.meta.url))]));
+const media = /^\/id\/(VPA-[0-9A-F]{16})\/(qr\.png|preview\.jpg|banner\.png|photo\.jpg)$/i;
 const registration = /^\/(pricing|enterprise|montreal|signup|login|dashboard(?:\/.*)?)$/;
 const problem = (status, message) => Object.assign(new Error(message),{status});
 
@@ -49,9 +49,9 @@ function limit() {
 }
 
 export function website({ registry, inbox, origin, db, proxy=false }) {
-  const allow = limit();
+  const allow = limit(), makeImage = artwork();
   return createServer({requestTimeout:15000}, async (req,res)=>{
-    res.setHeader('Content-Security-Policy',"default-src 'none'; style-src 'self'; img-src 'self' https://360.impressionphotography.ca; base-uri 'none'; frame-ancestors 'none'; form-action 'self'");
+    res.setHeader('Content-Security-Policy',"default-src 'none'; style-src 'self'; img-src 'self'; font-src 'self'; script-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'");
     res.setHeader('X-Content-Type-Options','nosniff');
     res.setHeader('Referrer-Policy','no-referrer');
     res.setHeader('X-Frame-Options','DENY');
@@ -60,6 +60,9 @@ export function website({ registry, inbox, origin, db, proxy=false }) {
     try {
       const url = new URL(req.url,origin);
       const path = url.pathname.replace(/\/+$/,'') || '/';
+      // Browsers can send Origin: null for form posts under no-referrer.
+      // Retain the same-origin check even on retry after a validation error.
+      if (path==='/register' || path==='/api/register') res.setHeader('Referrer-Policy','same-origin');
       if (path==='/api/register' && req.method==='POST') {
         const api = req.headers['content-type']?.startsWith('application/json');
         let fields;
@@ -79,13 +82,17 @@ export function website({ registry, inbox, origin, db, proxy=false }) {
       }
       if (path.startsWith('/api/') && path!=='/api/health') return json(res,404,{error:'Unavailable'});
       if (!['GET','HEAD'].includes(req.method)) return respond(res,405,'Method unavailable','text/plain');
-      if (assets.has(path)) return respond(res,200,assets.get(path),path.endsWith('css')?'text/css':'image/svg+xml');
+      if (assets.has(path)) {
+        const [type,bytes]=assets.get(path);
+        res.setHeader('Cache-Control',/\.(css|js)$/.test(path)?'no-cache':'public, max-age=86400');
+        return respond(res,200,bytes,type);
+      }
       if (path==='/api/health') {
         db.prepare('SELECT 1 FROM requests LIMIT 1').get();
         return json(res,200,{ok:true});
       }
       if (path==='/robots.txt') return respond(res,200,'User-agent: *\nDisallow: /id/\nDisallow: /received/\n','text/plain');
-      if (path==='/favicon.ico') return go(res,'/mark.svg');
+      if (path==='/mark.svg') return go(res,'/seal.png');
       if (path==='/') return respond(res,200,pages.home());
       if (path==='/register') return respond(res,200,pages.form());
       if (path==='/privacy'||path==='/terms') return respond(res,200,pages.info(path.slice(1)));
@@ -104,18 +111,34 @@ export function website({ registry, inbox, origin, db, proxy=false }) {
       }
       if (path.startsWith('/id/')) {
         res.setHeader('X-Robots-Tag','noindex, nofollow, noarchive');
+        const file = media.exec(path);
+        if (file) {
+          const code=file[1].toUpperCase(), name=file[2].toLowerCase();
+          const source=name==='photo.jpg' || name==='preview.jpg';
+          const render=name==='banner.png' || name==='photo.jpg';
+          if (!allow((render?'create':'view')+ip,render?60:720)) return respond(res,429,'Try again later','text/plain');
+          try {
+            const result=await registry.lookup(code,source);
+            if (result.status!==200) return respond(res,result.status,'Image unavailable','text/plain');
+            const bytes=name==='qr.png'?await qr(code):name==='preview.jpg'?result.image:await makeImage(result,name);
+            const disposition=url.searchParams.has('download')?'attachment':'inline';
+            res.setHeader('Content-Disposition',disposition+'; filename="'+code+'-'+name+'"');
+            res.setHeader('Content-Length',bytes.length);
+            return respond(res,200,bytes,name.endsWith('.png')?'image/png':'image/jpeg');
+          } catch { return respond(res,503,'Image check unavailable','text/plain'); }
+        }
         const code = path.slice(4).toUpperCase();
         if (!allow('check'+ip,180)) return respond(res,429,pages.search('Please try again in ten minutes.'));
         if (CODE.test(code)) {
           const result = await registry.lookup(code);
           if (result.status===200) return respond(res,200,pages.record(result));
-          if (result.status===410) return respond(res,410,pages.search('This record is no longer current. Open the latest product view to check its badge.'));
+          if (result.status===410) return respond(res,410,pages.search('This verification is no longer current. Ask the seller for the latest VPA seal.'));
         }
-        return respond(res,404,pages.search('No matching photography record was found. Check the ID or request a manual review.'));
+        return respond(res,404,pages.search('We couldn’t find that VPA ID. Check the number on the seal or request a manual review.'));
       }
       return respond(res,404,pages.search('This page could not be found.'));
     } catch {
-      return respond(res,503,pages.search('A live check is unavailable. No match was confirmed. Please try again later.'));
+      return respond(res,503,pages.search('The studio publication is unavailable. We couldn’t verify this image. Please try again later.'));
     }
   });
 }

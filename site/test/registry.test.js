@@ -75,7 +75,8 @@ test('public website cannot register records, fake IDs never match, changed or o
   const s=await page.text();
   assert.match(s,/Glasses &lt;test&gt;/);assert.doesNotMatch(s,/<test>/);
   assert.match(s,/48<\/dd>/);assert.match(s,/480<\/dd>/);assert.match(s,/AI-assisted/);
-  assert.match(s,/share ownership/);assert.doesNotMatch(s,/AI-free|independently certified/i);
+  assert.match(s,/VPA Verified/);assert.match(s,/Studio declaration and image match/);
+  assert.doesNotMatch(s,/AI-free|independently certified|share ownership|live video review/i);
   assert.match(page.headers.get('x-robots-tag'),/noindex/);
   read=mock({...shot,version:2});
   assert.equal((await fetch(page.url)).status,410);
@@ -92,10 +93,15 @@ test('manual form rejects bad input and cross-site posts, shows a private receip
   const post=(o,origin)=>fetch(url+'/api/register',{method:'POST',body:new URLSearchParams(o),headers:origin?{origin}:{}});
   for (const extra of [{name:''},{email:'a@b.ca\nBcc:ab'},{url:'file:///tmp'},{website:'bot'},{product:42},{notes:'x'.repeat(1801)}])
     assert.throws(()=>validate({...valid,...extra}));
+  assert.equal((await fetch(url+'/register')).headers.get('referrer-policy'),'same-origin');
+  assert.equal((await fetch(url+'/verification')).headers.get('referrer-policy'),'no-referrer');
+  assert.equal((await post(valid,'null')).status,403);
   assert.equal((await post(valid,'https://example.org')).status,403);
-  assert.equal((await post({...valid,email:'bad'})).status,400);
+  const retry=await post({...valid,email:'bad'});
+  assert.equal(retry.status,400);
+  assert.equal(retry.headers.get('referrer-policy'),'same-origin');
   assert.equal((await fetch(url+'/api/register',{method:'POST',headers:{'Content-Type':'application/json'},body:'{'})).status,400);
-  const receipt=await post(valid);
+  const receipt=await post(valid,'https://www.vparegistry.com');
   assert.match(receipt.url,/\/received\/REQ-/);
   const html=await receipt.text();
   assert.match(html,/Request received/);assert.doesNotMatch(html,/person@example.org/);

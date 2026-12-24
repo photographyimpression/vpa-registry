@@ -8,3 +8,10 @@
 site/node_modules
 site/data
 site/test
+!public/
+!public/banner-template.png
+!public/vpa-logo-192.png
+!public/vpa-logo-square.png
+!public/favicon.ico
+!public/favicon-32.png
+!public/apple-touch-icon.png
