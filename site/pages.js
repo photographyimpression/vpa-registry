@@ -102,7 +102,7 @@ export function record(r) {
           <p class="verified"><span aria-hidden="true">✓</span> ${live?'Live review complete':'Studio declaration and photo matched'}</p>
           <h2>${live?'Product matched on camera':r.angles?'Real photos, reconstructed 360° view':'Real product photography'}</h2>
           <p>${live?`On ${date(r.reviewed)}, a VPA reviewer compared this photograph with the product shown live on video and confirmed the visible details matched.`:clip || 'The studio confirms it photographed the product shown here.'}</p>
-          ${r.hybrid?`<p class="notice"><strong>Editing disclosure</strong> ${esc(r.disclosure)}</p>`:
+          ${r.hybrid?`<p class="editing">Editing disclosure: ${esc(r.disclosure)}</p>`:
             '<p class="editing">The studio reports no AI-generated product imagery.</p>'}
           <dl>${rows([['Product',r.product],['Verification method',method],['Photography studio',r.studio],...(r.date?[['Photographed',date(r.date)]]:[]),
             ...(r.angles?[['Photographed angles',r.angles]]:[]),...(r.frames?[['Playback frames',r.frames]]:[]),

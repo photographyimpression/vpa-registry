@@ -75,6 +75,8 @@ test('public website cannot register records, fake IDs never match, changed or o
   const s=await page.text();
   assert.match(s,/Glasses &lt;test&gt;/);assert.doesNotMatch(s,/<test>/);
   assert.match(s,/48<\/dd>/);assert.match(s,/480<\/dd>/);assert.match(s,/AI-assisted/);
+  assert.match(s,/<p class="editing">Editing disclosure: AI-assisted transitions possible\.<\/p>/);
+  assert.doesNotMatch(s,/class="notice"|<strong>Editing disclosure<\/strong>/);
   assert.match(s,/VPA Verified/);assert.match(s,/Studio declaration and image match/);
   assert.doesNotMatch(s,/AI-free|independently certified|share ownership|live video review/i);
   assert.match(page.headers.get('x-robots-tag'),/noindex/);
